@@ -2,6 +2,7 @@
 name = "motwi"
 version = "0.1.0"
 description = "Motwi core engine: AI-assisted Twitch chat moderation"
+license = { file = "LICENSE" }
 authors = [
     { name = "H4ck3r_pr0_g4m3r", email = "nagy.peter.zalan@gmail.com" }
 ]
