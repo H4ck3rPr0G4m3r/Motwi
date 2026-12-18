@@ -1,6 +1,7 @@
 """Moderation service: turns decided plans into Twitch actions and tracks their lifecycle."""
 
 import asyncio
+import logging
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -12,6 +13,8 @@ from motwi.events import ActionChanged, BanRequestReminder, EventBus
 from motwi.live import LiveConfig
 from motwi.models import ChatMessage, Kind, Source, Status
 from motwi.store import ActionRecord, NewAction, Store
+
+log = logging.getLogger(__name__)
 
 _HOLD_REASON = "Motwi: held pending ban review"
 _EXPIRE_BATCH = 1000
@@ -100,10 +103,20 @@ class ModerationService:
         duration_s: int | None,
         reason: str,
     ) -> None:
-        """Delete the message, then run the kind's action. Raises ExecutorError."""
+        """Delete the message, then run the kind's action. Raises ExecutorError.
+
+        A failed delete (message too old, sent by a mod) must not block the
+        timeout/ban. It is logged, and re-raised only for a delete-only plan
+        (where the delete is the whole action).
+        """
         ex = self._executor
+        delete_error: ExecutorError | None = None
         if delete:
-            await ex.delete_message(message_id)
+            try:
+                await ex.delete_message(message_id)
+            except ExecutorError as e:
+                delete_error = e
+                log.warning("could not delete message %s: %s", message_id, e)
         match kind:
             case Kind.WARN:
                 if self._live.settings.warn_style == "chat":
@@ -118,7 +131,8 @@ class ModerationService:
                 # Only reached when a human approved a suggestion.
                 await ex.ban(user_id, reason)
             case _:
-                pass
+                if delete_error is not None:
+                    raise delete_error
 
     # public API
 
