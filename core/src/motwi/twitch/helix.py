@@ -63,7 +63,10 @@ class HelixClient:
         async with self._sem:
             refreshed = False
             for _ in range(MAX_ATTEMPTS):
-                token = await self._auth.access_token()
+                try:
+                    token = await self._auth.access_token()
+                except httpx.TransportError as e:
+                    raise HelixError(0, f"could not reach Twitch ({type(e).__name__})") from e
                 headers = {"Client-Id": self._auth.client_id, "Authorization": f"Bearer {token}"}
                 try:
                     resp = await self._http.request(
@@ -72,7 +75,10 @@ class HelixClient:
                 except httpx.TransportError as e:
                     raise HelixError(0, f"could not reach Twitch ({type(e).__name__})") from e
                 if resp.status_code == 401 and not refreshed:
-                    await self._auth.refresh(token)
+                    try:
+                        await self._auth.refresh(token)
+                    except httpx.TransportError as e:
+                        raise HelixError(0, f"could not reach Twitch ({type(e).__name__})") from e
                     refreshed = True
                     continue
                 if resp.status_code == 429:
