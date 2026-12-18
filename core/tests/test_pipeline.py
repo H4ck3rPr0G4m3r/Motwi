@@ -286,3 +286,25 @@ async def test_rule_set_to_timeout_times_out_on_the_first_offense(make_rig):
     rig = make_rig(ai=FakeAI({"insult": (6.2, "r1")}), rules=[rule])
     rec = await rig.pipeline.handle(chat("insult"))
     assert (rec.kind, rec.duration_s, rec.status) == (Kind.TIMEOUT, 60, Status.DONE)
+
+
+async def test_circuit_breaker_stops_ai_actions_then_recovers(make_rig, caplog):
+    rule = Rule("rule-slurs", "No slurs", Ceiling.ALWAYS_BAN, "community")
+    rig = make_rig(ai=FakeAI({"slur": (6.2, "r1")}), rules=[rule])
+    now = [1000.0]
+    pipe = rig.pipeline
+    pipe._clock = lambda: now[0]
+    pipe._breaker_limit = 2
+    statuses = []
+    with caplog.at_level("WARNING"):
+        for i in range(4):
+            rec = await pipe.handle(chat("slur", login=f"user{i}"))
+            statuses.append(rec.status)
+    assert statuses[:2] == [Status.PENDING, Status.PENDING]
+    assert statuses[2:] == [Status.SUGGESTED, Status.SUGGESTED]
+    assert "Circuit breaker tripped" in caplog.text
+    # only the two pre-trip ban requests placed a hold; the tripped ones touched nothing
+    assert [c[0] for c in rig.executor.calls].count("timeout") == 2
+    now[0] += 10_000  # cool-down over
+    rec = await pipe.handle(chat("slur", login="late"))
+    assert rec.status is Status.PENDING

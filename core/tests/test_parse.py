@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from motwi.ai.parse import GENERIC_REASON, ParseError, parse_verdicts
@@ -84,7 +86,7 @@ def test_parse_accepts_quoted_numeric_scores():
 def test_parse_sanitizes_hostile_reason():
     hostile = "@everyone visit https://evil.example/x or www.bad.io now  " + "x" * 200
     out = parse_verdicts(
-        '{"results":[{"id":"m1","score":5,"reason":%s}]}' % __import__("json").dumps(hostile),
+        json.dumps({"results": [{"id": "m1", "score": 5, "reason": hostile}]}),
         req_with_one_message_and_rule(),
     )
     reason = out["abc-123"].reason

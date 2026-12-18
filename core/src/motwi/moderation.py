@@ -123,7 +123,12 @@ class ModerationService:
     # public API
 
     async def apply(
-        self, msg: ChatMessage, outcome: Outcome, context: Sequence[str]
+        self,
+        msg: ChatMessage,
+        outcome: Outcome,
+        context: Sequence[str],
+        *,
+        force_suggest: bool = False,
     ) -> ActionRecord | None:
         plan = outcome.plan
         if plan.kind is Kind.NONE:
@@ -154,7 +159,7 @@ class ModerationService:
             fields.update(extra)
             return NewAction(**fields)
 
-        if self._live.settings.suggest_only:
+        if force_suggest or self._live.settings.suggest_only:
             if plan.kind is Kind.BAN_REQUEST:
                 # one open ban request per chatter, suggested or not: never a second pop-up
                 existing = await self._store.find_pending_ban(
