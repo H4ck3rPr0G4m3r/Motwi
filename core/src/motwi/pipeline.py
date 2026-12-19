@@ -1,6 +1,7 @@
 """Message pipeline: exemptions, blocked words, spam filter, AI scoring, then moderation."""
 
 import asyncio
+import logging
 import time
 from collections import deque
 from collections.abc import Callable
@@ -18,6 +19,11 @@ from motwi.store import ActionRecord, Store
 
 CONTEXT_BUFFER = 50
 RECORDED_CONTEXT_LINES = 5
+BREAKER_LIMIT = 15  # AI timeouts/bans allowed per window before auto-acting pauses
+BREAKER_WINDOW_S = 60.0
+BREAKER_COOLDOWN_S = 300.0
+
+log = logging.getLogger(__name__)
 
 
 class Pipeline:
@@ -33,6 +39,9 @@ class Pipeline:
         self_user_ids: set[str],
         clock: Callable[[], float] = time.time,
         on_checked: Callable[[ChatMessage], None] | None = None,
+        breaker_limit: int = BREAKER_LIMIT,
+        breaker_window_s: float = BREAKER_WINDOW_S,
+        breaker_cooldown_s: float = BREAKER_COOLDOWN_S,
     ) -> None:
         self._live = live
         self._spam = spam
@@ -46,6 +55,37 @@ class Pipeline:
         self._context: deque[ChatMessage] = deque(maxlen=CONTEXT_BUFFER)
         self._known: set[str] = set()
         self._user_locks: dict[str, asyncio.Lock] = {}
+        self._breaker_limit = breaker_limit
+        self._breaker_window_s = breaker_window_s
+        self._breaker_cooldown_s = breaker_cooldown_s
+        self._ai_hits: deque[float] = deque()
+        self._breaker_until = 0.0
+
+    def _breaker_tripped(self, outcome: Outcome) -> bool:
+        """Circuit breaker for AI-sourced timeouts/bans; True means suggest instead of act."""
+        if outcome.source is not Source.AI or outcome.plan.kind not in (
+            Kind.TIMEOUT,
+            Kind.BAN_REQUEST,
+        ):
+            return False
+        now = self._clock()
+        if now < self._breaker_until:
+            return True
+        while self._ai_hits and now - self._ai_hits[0] > self._breaker_window_s:
+            self._ai_hits.popleft()
+        self._ai_hits.append(now)
+        if len(self._ai_hits) > self._breaker_limit:
+            self._breaker_until = now + self._breaker_cooldown_s
+            self._ai_hits.clear()
+            log.warning(
+                "Circuit breaker tripped: more than %d AI timeouts/bans in %ds; "
+                "suggest-only for %ds",
+                self._breaker_limit,
+                int(self._breaker_window_s),
+                int(self._breaker_cooldown_s),
+            )
+            return True
+        return False
 
     def reset_stream(self) -> None:
         self._offenses.reset()
@@ -156,4 +196,6 @@ class Pipeline:
             outcome = make_outcome(self._offenses.last_index(msg.user_id, self._clock()))
             if outcome.plan == NO_ACTION:
                 return None
-            return await self._moderation.apply(msg, outcome, recorded_context)
+            return await self._moderation.apply(
+                msg, outcome, recorded_context, force_suggest=self._breaker_tripped(outcome)
+            )

@@ -8,7 +8,22 @@ from motwi.ai.prompt import BuiltRequest
 from motwi.models import Verdict
 
 _FENCE = re.compile(r"```[a-zA-Z0-9_-]*\s*(.*?)```", re.DOTALL)
-MAX_REASON = 200
+MAX_REASON = 80
+GENERIC_REASON = "Violated chat rules"
+_URL = re.compile(
+    r"(?:https?://|www\.)\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|gg|tv|ly|me|co|xyz|app|dev|link)\b\S*",
+    re.IGNORECASE,
+)
+_MENTION = re.compile(r"@\S*")
+
+
+def sanitize_reason(raw: object) -> str:
+    """The reason can be posted to public chat and Twitch ban reasons: no URLs or @mentions."""
+    if not isinstance(raw, str):
+        return GENERIC_REASON
+    text = _MENTION.sub(" ", _URL.sub(" ", raw))
+    text = " ".join(text.replace("@", " ").split())[:MAX_REASON].strip()
+    return text or GENERIC_REASON
 
 
 class ParseError(Exception):
@@ -51,7 +66,6 @@ def parse_verdicts(text: str, req: BuiltRequest) -> dict[str, Verdict]:
             continue
         rule = item.get("rule")
         rule_id = req.rule_map.get(rule) if isinstance(rule, str) else None
-        reason = item.get("reason")
-        reason = reason.strip()[:MAX_REASON] if isinstance(reason, str) else ""
+        reason = sanitize_reason(item.get("reason"))
         out[real_id] = Verdict(real_id, float(min(10.0, max(0.0, score))), rule_id, reason)
     return out

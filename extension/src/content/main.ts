@@ -35,7 +35,23 @@ function mountBar(room: Element): void {
     for (const type of ["click", "mousedown", "mouseup", "keydown", "keyup", "keypress"]) {
       barHost.addEventListener(type, (e) => e.stopPropagation());
     }
+    // open, because the browser tests read the bar through it. Page scripts can find the
+    // Approve/Ban buttons too, but the filter below drops the synthetic clicks they'd send.
     const root = barHost.attachShadow({ mode: "open" });
+    // capture phase, so it runs before any button handler: synthetic events from page
+    // scripts (isTrusted === false) never reach the action buttons
+    for (const type of ["click", "mousedown", "mouseup", "pointerdown", "pointerup", "keydown", "keyup", "keypress", "submit"]) {
+      root.addEventListener(
+        type,
+        (e) => {
+          if (!e.isTrusted) {
+            e.stopImmediatePropagation();
+            e.preventDefault();
+          }
+        },
+        true,
+      );
+    }
     attachSheet(root);
     barComponent = mount(Overlay, { target: root });
   }

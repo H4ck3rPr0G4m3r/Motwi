@@ -189,6 +189,28 @@ test("a ban request pops up, waits for Twitch, then collapses to a receipt with 
   await expect(lineFor(page, line.login).locator("motwi-mark").getByText("Unbanned")).toBeVisible();
 });
 
+test("a page script can't press Ban", async () => {
+  await pair(browser, core);
+  const page = await openChat(browser);
+  await expect(bar(page).getByText("Watching")).toBeVisible();
+  const line = msg("xx_forged_xx");
+  await act(line, { kind: "ban_request", status: "pending" });
+  const popup = bar(page).getByRole("alertdialog");
+  await expect(popup.getByRole("button", { name: "Ban" })).toBeEnabled();
+
+  // what any script on Twitch could do from the main world
+  await page.evaluate(() => {
+    const ban = document.querySelector("motwi-bar")!.shadowRoot!.querySelector<HTMLElement>(".btn-ban")!;
+    ban.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true }));
+    ban.click();
+    ban.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+  });
+
+  // had a forged click landed, Ban would be busy and Deny disabled until the ban went through
+  await popup.getByRole("button", { name: "Deny" }).click();
+  await expect(bar(page).getByText(`${line.login}'s ban denied by ${CHANNEL}`)).toBeVisible();
+});
+
 test("a failed ban says so, stays open, and can be retried", async () => {
   await pair(browser, core);
   const page = await openChat(browser);

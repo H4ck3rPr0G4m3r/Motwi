@@ -1,6 +1,8 @@
+import json
+
 import pytest
 
-from motwi.ai.parse import ParseError, parse_verdicts
+from motwi.ai.parse import GENERIC_REASON, ParseError, parse_verdicts
 from motwi.ai.prompt import BuiltRequest
 from motwi.models import Verdict
 
@@ -30,7 +32,7 @@ def test_parse_bare_list_and_missing_reason():
     out = parse_verdicts(
         '[{"id": "m1", "score": 6.5, "rule": null}]', req_with_one_message_and_rule()
     )
-    assert out == {"abc-123": Verdict("abc-123", 6.5, None, "")}
+    assert out == {"abc-123": Verdict("abc-123", 6.5, None, GENERIC_REASON)}
 
 
 def test_parse_garbage_raises():
@@ -61,7 +63,7 @@ def test_parse_non_numeric_score_skipped_and_reason_trimmed():
         '{"id":"m3","score":5,"reason":"' + "r" * 500 + '"}, "junk", 7]}'
     )
     out = parse_verdicts(text, req)
-    assert list(out) == ["c"] and len(out["c"].reason) == 200
+    assert list(out) == ["c"] and len(out["c"].reason) == 80
 
 
 def test_parse_plain_fence_without_language():
@@ -79,3 +81,23 @@ def test_parse_accepts_quoted_numeric_scores():
         '{"results":[{"id":"m1","score":"7.5","reason":"x"},{"id":"m2","score":"nan"}]}', req
     )
     assert list(out) == ["a"] and out["a"].score == 7.5
+
+
+def test_parse_sanitizes_hostile_reason():
+    hostile = "@everyone visit https://evil.example/x or www.bad.io now  " + "x" * 200
+    out = parse_verdicts(
+        json.dumps({"results": [{"id": "m1", "score": 5, "reason": hostile}]}),
+        req_with_one_message_and_rule(),
+    )
+    reason = out["abc-123"].reason
+    assert "@" not in reason and "http" not in reason and "evil" not in reason
+    assert "bad.io" not in reason and "  " not in reason
+    assert len(reason) <= 80
+
+
+def test_parse_empty_reason_falls_back_to_generic():
+    out = parse_verdicts(
+        '{"results":[{"id":"m1","score":5,"reason":"@a https://x.io"}]}',
+        req_with_one_message_and_rule(),
+    )
+    assert out["abc-123"].reason == "Violated chat rules"
