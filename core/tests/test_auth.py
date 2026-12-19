@@ -145,3 +145,16 @@ async def test_failed_refresh_raises_auth_expired_and_keeps_old_token():
 def test_missing_account_raises_auth_expired():
     with pytest.raises(AuthExpired):
         TwitchAuth(http=None, client_id="cid", store=TokenStore(MemorySecrets()), role="bot")
+
+
+@respx.mock
+async def test_rotated_token_is_saved_even_if_validate_fails():
+    respx.post(f"{ID_BASE}/token").respond(200, json=GRANT)
+    respx.get(f"{ID_BASE}/validate").respond(500)
+    async with httpx.AsyncClient() as http:
+        auth, store = _auth(http, Clock())
+        assert await auth.refresh("acc1") == "acc2"
+    saved = store.load("streamer")
+    assert saved.refresh_token == "ref2"
+    assert saved.access_token == "acc2"
+    assert saved.user_id == "42"

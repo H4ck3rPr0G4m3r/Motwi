@@ -149,3 +149,15 @@ async def test_moderated_channels_follows_pagination(http):
     )
     channels = await _helix(http).moderated_channels("99")
     assert [c["broadcaster_id"] for c in channels] == ["1", "42"]
+
+
+@respx.mock
+async def test_network_error_during_token_refresh_becomes_helix_error(http):
+    respx.post(f"{ID_BASE}/token").mock(side_effect=httpx.ConnectError("down"))
+    store = TokenStore(MemorySecrets())
+    store.save("bot", Token("acc1", "ref1", 1000.0, (), "99", "motwibot"))
+    auth = TwitchAuth(http=http, client_id="cid", store=store, role="bot", clock=lambda: 1000.0)
+    helix = HelixClient(auth, http, sleep=Sleeper(), clock=lambda: 1000.0)
+    with pytest.raises(HelixError) as exc:
+        await helix.get_channel("42")
+    assert exc.value.status == 0

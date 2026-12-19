@@ -339,3 +339,17 @@ async def test_only_a_suggestion_can_become_a_warning(svc, live):
     warn = await svc.apply(msg(mid="m2", user_id="u2"), WARN, [])
     with pytest.raises(AlreadyResolved):
         await svc.approve(warn.id, "streamer", as_warn=True)
+
+
+async def test_failed_delete_does_not_block_timeout(svc, ex, offenses):
+    ex.fail_next = "delete"
+    rec = await svc.apply(msg(), TIMEOUT, [])
+    assert ex.calls == [("timeout", "u1", 60, "Motwi: insult")]
+    assert rec.status is Status.DONE
+    assert offenses.last_index("u1", time.time()) == 1
+
+
+async def test_failed_delete_on_delete_only_plan_still_fails(svc, ex):
+    ex.fail_next = "delete"
+    rec = await svc.apply(msg(), outcome(Kind.DELETE, ladder_index=-1), [])
+    assert rec.status is Status.FAILED

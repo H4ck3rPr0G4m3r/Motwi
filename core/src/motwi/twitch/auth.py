@@ -4,7 +4,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import httpx
 
@@ -129,7 +129,17 @@ async def refresh_token(
     if resp.status_code in (400, 401):
         raise AuthExpired(f"Twitch refused to refresh the token: {_message(resp)}")
     resp.raise_for_status()
-    return await _token_from(http, resp.json(), clock)
+    # Twitch has already rotated the refresh token: build the new token from the
+    # response alone so the caller can persist it before any /validate call.
+    payload = resp.json()
+    return Token(
+        access_token=payload["access_token"],
+        refresh_token=payload["refresh_token"],
+        expires_at=clock() + float(payload.get("expires_in") or 0),
+        scopes=tuple(payload.get("scope") or token.scopes),
+        user_id=token.user_id,
+        login=token.login,
+    )
 
 
 class TwitchAuth:
@@ -177,4 +187,17 @@ class TwitchAuth:
             self._store.save(self._role, new)  # the old refresh token is now spent
             self._token = new
             log.info("refreshed Twitch %s token", self._role)
+            try:  # best effort: only refreshes identity/scopes, never blocks the new token
+                info = await validate(self._http, new.access_token)
+                checked = replace(
+                    new,
+                    scopes=new.scopes or tuple(info.get("scopes") or ()),
+                    user_id=str(info.get("user_id", new.user_id)),
+                    login=str(info.get("login", new.login)),
+                )
+                if checked != new:
+                    self._store.save(self._role, checked)
+                    self._token = checked
+            except (httpx.HTTPError, AuthExpired, ValueError, KeyError) as e:
+                log.warning("could not validate refreshed token: %s", e)
             return new.access_token
