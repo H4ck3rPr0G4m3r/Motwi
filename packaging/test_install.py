@@ -99,7 +99,7 @@ def main() -> None:
     if len(sys.argv) > 1:
         installer = Path(sys.argv[1])
     else:
-        installer = max((HERE / "out").glob("Motwi-Setup-*.exe"), key=lambda p: p.stat().st_mtime)
+        installer = max((HERE / "out").glob("Motwi_*_x64-setup.exe"), key=lambda p: p.stat().st_mtime)
     if reg_value(UNINSTALL_KEY, "DisplayName") or reg_value(RUN_KEY, "Motwi"):
         raise SystemExit("Motwi is installed or set to autostart on this PC. Not touching it.")
 

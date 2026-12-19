@@ -67,7 +67,7 @@ uv run --project core --group packaging python packaging/build.py
 uv run --project core python packaging/test_install.py
 ```
 
-This needs Node and [Inno Setup 6](https://jrsoftware.org/isinfo.php). It writes `Motwi-Setup-<version>.exe` and the extension zip to `packaging/out`. The second command installs that build into a throwaway folder, launches it, quits it and uninstalls it. It uses its own port, data folder and Credential Manager namespace.
+This needs Node and [Inno Setup 6](https://jrsoftware.org/isinfo.php). It writes `Motwi_<version>_x64-setup.exe` and `Motwi_<version>_extension.zip` to `packaging/out`. The second command installs that build into a throwaway folder, launches it, quits it and uninstalls it. It uses its own port, data folder and Credential Manager namespace.
 
 The installer isn't signed yet, so Windows SmartScreen warns about it. Choose More info, then Run anyway.
 

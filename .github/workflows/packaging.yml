@@ -37,6 +37,6 @@ jobs:
         with:
           name: motwi-installer
           path: |
-            packaging/out/Motwi-Setup-*.exe
-            packaging/out/Motwi-extension-*.zip
+            packaging/out/Motwi_*_x64-setup.exe
+            packaging/out/Motwi_*_extension.zip
           if-no-files-found: error

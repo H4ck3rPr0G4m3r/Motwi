@@ -1,6 +1,6 @@
 [project]
 name = "motwi"
-version = "0.1.0"
+version = "0.2.0"
 description = "Motwi core engine: AI-assisted Twitch chat moderation"
 license = { file = "LICENSE" }
 authors = [

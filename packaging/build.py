@@ -92,7 +92,7 @@ def build_web() -> None:
 
 
 def zip_extension(version: str) -> Path:
-    target = OUT / f"Motwi-extension-{version}.zip"
+    target = OUT / f"Motwi_{version}_extension.zip"
     source = ROOT / "extension" / "dist"
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
         for f in sorted(source.rglob("*")):
@@ -187,7 +187,7 @@ def find_iscc() -> str:
 
 def build_installer(version: str) -> Path:
     run(find_iscc(), f"/DAppVersion={version}", HERE / "motwi.iss", cwd=HERE)
-    return OUT / f"Motwi-Setup-{version}.exe"
+    return OUT / f"Motwi_{version}_x64-setup.exe"
 
 
 def main() -> None:
